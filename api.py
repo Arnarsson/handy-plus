@@ -4,7 +4,7 @@ Web API for handy-plus processing.
 Allows instant text processing from anywhere via HTTP requests.
 """
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 import os
 import sys
@@ -16,7 +16,7 @@ from processors.fast_processor import FastProcessor
 from processors.quality_processor import QualityProcessor
 from processors.router import SmartRouter, ProcessingMode
 
-app = Flask(__name__)
+app = Flask(__name__, static_folder='public')
 CORS(app)  # Enable CORS for web app access
 
 # Initialize processors
@@ -34,8 +34,13 @@ def get_quality_processor():
             pass
     return quality_processor
 
-@app.route('/', methods=['GET'])
+@app.route('/')
 def index():
+    """Serve the frontend HTML."""
+    return send_from_directory('public', 'index.html')
+
+@app.route('/api', methods=['GET'])
+def api_info():
     """API information."""
     return jsonify({
         "name": "Handy-Plus API",
