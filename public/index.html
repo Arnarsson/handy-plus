@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Handy Voice Input</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+        }
+        button {
+            width: 100%;
+            padding: 20px;
+            font-size: 18px;
+            font-weight: 600;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            margin-bottom: 15px;
+            transition: all 0.3s;
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(102,126,234,0.4); }
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+        .btn-secondary:hover { background: #e0e0e0; }
+        #result {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f9f9f9;
+            border-radius: 12px;
+            min-height: 100px;
+            display: none;
+        }
+        #result.show { display: block; }
+        .error { background: #ffebee; color: #c62828; }
+        .success { background: #e8f5e9; color: #2e7d32; }
+        .label { font-weight: 600; margin-top: 10px; color: #666; font-size: 14px; }
+        .text { margin-top: 5px; font-size: 16px; line-height: 1.5; }
+        .listening { animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .copy-btn {
+            margin-top: 15px;
+            padding: 10px 20px;
+            font-size: 14px;
+            width: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Handy Voice Input</h1>
+        <p class="subtitle">Click, speak, get cleaned text</p>
+
+        <button class="btn-primary" onclick="startListening()">
+            <span id="btnText">Click & Speak</span>
+        </button>
+        <button class="btn-secondary" onclick="testAPI()">Test API Connection</button>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        const API_URL = 'https://handy-plus-emtm9lze0-arnarssons-projects.vercel.app';
+
+        async function testAPI() {
+            const result = document.getElementById('result');
+            result.className = 'show';
+            result.textContent = 'Testing API connection...';
+
+            try {
+                const response = await fetch(API_URL + '/health');
+                const data = await response.json();
+                result.className = 'show success';
+                result.innerHTML = `
+                    <div class="label">✓ API Connected!</div>
+                    <div class="text">Status: ${data.status}</div>
+                    <div class="text">Mode: ${data.mode || 'cloud'}</div>
+                    <div class="text">Processor: ${data.processor_available ? 'Available' : 'Configure API key'}</div>
+                `;
+            } catch (error) {
+                result.className = 'show error';
+                result.textContent = '✗ API Error: ' + error.message;
+            }
+        }
+
+        function startListening() {
+            const result = document.getElementById('result');
+            const btnText = document.getElementById('btnText');
+
+            if (!('webkitSpeechRecognition' in window)) {
+                result.className = 'show error';
+                result.textContent = '✗ Speech recognition not supported. Use Chrome, Edge, or Safari.';
+                return;
+            }
+
+            const recognition = new webkitSpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = false;
+
+            result.className = 'show listening';
+            result.textContent = '🎤 Listening... Speak now!';
+            btnText.textContent = 'Listening...';
+
+            recognition.onresult = async (event) => {
+                const transcript = event.results[0][0].transcript;
+                btnText.textContent = 'Click & Speak';
+                result.className = 'show';
+                result.textContent = '⏳ Processing: "' + transcript + '"';
+
+                try {
+                    const response = await fetch(API_URL + '/process', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ text: transcript })
+                    });
+
+                    const data = await response.json();
+
+                    if (data.error) {
+                        result.className = 'show error';
+                        result.innerHTML = `
+                            <div class="label">⚠️ API Configuration Needed</div>
+                            <div class="text">${data.error}</div>
+                            <div class="text" style="margin-top: 15px;">
+                                Run: <code>vercel env add ANTHROPIC_API_KEY production</code>
+                            </div>
+                        `;
+                    } else {
+                        result.className = 'show success';
+                        result.innerHTML = `
+                            <div class="label">✓ Success!</div>
+                            <div class="label">You said:</div>
+                            <div class="text">${data.original}</div>
+                            <div class="label">Cleaned:</div>
+                            <div class="text"><strong>${data.processed}</strong></div>
+                            <div class="text" style="font-size: 12px; color: #999; margin-top: 10px;">
+                                Mode: ${data.mode} | Latency: ${Math.round(data.latency_ms)}ms
+                            </div>
+                            <button class="btn-secondary copy-btn" onclick="copyText('${data.processed.replace(/'/g, "\\'")}')">
+                                📋 Copy to Clipboard
+                            </button>
+                        `;
+                    }
+                } catch (error) {
+                    result.className = 'show error';
+                    result.textContent = '✗ API Error: ' + error.message;
+                }
+            };
+
+            recognition.onerror = (event) => {
+                btnText.textContent = 'Click & Speak';
+                result.className = 'show error';
+                result.textContent = '✗ Speech Error: ' + event.error;
+            };
+
+            recognition.onend = () => {
+                btnText.textContent = 'Click & Speak';
+            };
+
+            recognition.start();
+        }
+
+        async function copyText(text) {
+            try {
+                await navigator.clipboard.writeText(text);
+                alert('Copied to clipboard!');
+            } catch (err) {
+                alert('Failed to copy: ' + err);
+            }
+        }
+    </script>
+</body>
+</html>

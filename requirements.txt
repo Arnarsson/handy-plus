@@ -1,0 +1,7 @@
+pyperclip>=1.8.2
+anthropic>=0.39.0
+requests>=2.31.0
+python-dotenv>=1.0.0
+psutil>=5.9.0
+flask>=3.0.0
+flask-cors>=4.0.0
